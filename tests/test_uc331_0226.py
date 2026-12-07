@@ -301,7 +301,11 @@ def test_uc331_0226_dump_details(dumped_panel):
             'chime': False,
             'exit1': False,
             'exit2': False,
+            'low_battery': False,
             'partial': False,
+            'supervision': False,
+            'tamper': False,
+            'trouble': False,
         },
         'status': 'Ready',
     }]
@@ -342,7 +346,11 @@ def test_uc331_0226_armed_stay(dumped_panel):
         'chime': False,
         'exit1': False,
         'exit2': False,
+        'low_battery': False,
         'partial': True,
+        'supervision': False,
+        'tamper': False,
+        'trouble': False,
     }
 
 

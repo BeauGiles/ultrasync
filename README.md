@@ -113,6 +113,10 @@ As the original manufacturer(s) are mostly defunct, new software development is 
   ultrasync --details | jq -r '.areas[0].arm_state'
   ```
 
+  `system_faults` lists problems with the panel itself, such as `System Low Battery`. It's empty if there are none, and `null` until the panel reports its status, which happens when an area next changes. NX-596 panels don't report it.
+
+  Problems with a sensor show up under each area's `states` as `trouble`, `tamper`, `low_battery` and `supervision` (the panel has lost contact with a sensor).
+
   `--details` only writes JSON to the screen (messages go to stderr), and exits with an error code if the panel could not be read.
 
 - You can turn the keypad chime on or off. Add **--area** (**-a**) to change just one area; otherwise every area is changed.
