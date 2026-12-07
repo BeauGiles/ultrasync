@@ -1590,6 +1590,12 @@ class UltraSync(UltraSyncConfig):
         # (UltraSync) NX-595E Device:
 
         # from the function updateArea():
+
+        # A healthy panel still sends a line of text, "No System Faults"
+        has_faults = any(
+            fault.strip() not in ('', 'No System Faults')
+            for fault in self.__extra_area_status)
+
         for bank, area in self.areas.items():
 
             # define our mask
@@ -1673,7 +1679,7 @@ class UltraSync(UltraSyncConfig):
                     vbank[CNAreaBank.SENSOR_TAMPER] or \
                     vbank[CNAreaBank.SENSOR_BATTERY] or \
                     vbank[CNAreaBank.SENSOR_SUPERVISION] \
-                    or self.__extra_area_status:
+                    or has_faults:
 
                 # Assign priority to 2
                 priority = 2
@@ -2395,7 +2401,7 @@ class UltraSync(UltraSyncConfig):
             self.__extra_area_status = \
                 re.split(r'\r*\n', response.find('sysflt').text)
 
-        except AttributeError:
+        except (AttributeError, TypeError):
             # Not set (or not found); either way we don't need to
             # worry... set our flag to None and move along...
             self.__extra_area_status = []
