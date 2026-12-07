@@ -105,8 +105,8 @@ class UltraSync(UltraSyncConfig):
 
         # UltraSync devices include a System Fault (sysflt) keyword in it's
         # status return for older models.  If this value is set, we set it
-        # here.
-        self.__extra_area_status = []
+        # here.  It is None until the panel's status has been read.
+        self.__extra_area_status = None
 
         # Taken straight out of Interlogix ZeroWire status.js
         self.__xgzw_area_state_byte = [
@@ -1111,6 +1111,21 @@ class UltraSync(UltraSyncConfig):
         self.__updated = datetime.now()
         return True
 
+    @property
+    def system_faults(self):
+        """
+        The system faults the panel last reported, such as a low backup
+        battery.  This is an empty list if there are none, and None if the
+        panel hasn't reported yet.
+
+        """
+        if self.__extra_area_status is None:
+            return None
+
+        # A healthy ComNav panel still sends a line of text
+        faults = (fault.strip() for fault in self.__extra_area_status)
+        return [f for f in faults if f and f != 'No System Faults']
+
     def details(self, max_age_sec=1):
         """
         Arranges the areas, zones, history, and outputs into an easy to manage dictionary
@@ -1128,6 +1143,7 @@ class UltraSync(UltraSyncConfig):
             'areas': [a for a in self.areas.values()],
             'outputs': [o for o in self.outputs.values()],
             'history_data': [h for h in self.history_data.values()],
+            'system_faults': self.system_faults,
             'date': self.__updated.strftime('%Y-%m-%d %H:%M:%S'),
         }
 
@@ -1423,6 +1439,11 @@ class UltraSync(UltraSyncConfig):
                     'chime': st_chime,
                     'exit1': st_exit1,
                     'exit2': st_exit2,
+                    'trouble': bool(vbank[XGZWAreaBank.SENSOR_TROUBLE]),
+                    'tamper': bool(vbank[XGZWAreaBank.SENSOR_TAMPER]),
+                    'low_battery': bool(vbank[XGZWAreaBank.SENSOR_BATTERY]),
+                    'supervision': bool(
+                        vbank[XGZWAreaBank.SENSOR_SUPERVISION]),
                 },
                 'status': status,
                 'sequence': sequence,
@@ -1574,6 +1595,11 @@ class UltraSync(UltraSyncConfig):
                     'chime': st_chime,
                     'exit1': st_exit1,
                     'exit2': st_exit2,
+                    'trouble': bool(vbank[XGZWAreaBank.SENSOR_TROUBLE]),
+                    'tamper': bool(vbank[XGZWAreaBank.SENSOR_TAMPER]),
+                    'low_battery': bool(vbank[XGZWAreaBank.SENSOR_BATTERY]),
+                    'supervision': bool(
+                        vbank[XGZWAreaBank.SENSOR_SUPERVISION]),
                 },
                 'status': status,
                 'sequence': sequence,
@@ -1590,12 +1616,6 @@ class UltraSync(UltraSyncConfig):
         # (UltraSync) NX-595E Device:
 
         # from the function updateArea():
-
-        # A healthy panel still sends a line of text, "No System Faults"
-        has_faults = any(
-            fault.strip() not in ('', 'No System Faults')
-            for fault in self.__extra_area_status)
-
         for bank, area in self.areas.items():
 
             # define our mask
@@ -1679,7 +1699,7 @@ class UltraSync(UltraSyncConfig):
                     vbank[CNAreaBank.SENSOR_TAMPER] or \
                     vbank[CNAreaBank.SENSOR_BATTERY] or \
                     vbank[CNAreaBank.SENSOR_SUPERVISION] \
-                    or has_faults:
+                    or self.system_faults:
 
                 # Assign priority to 2
                 priority = 2
@@ -1710,6 +1730,10 @@ class UltraSync(UltraSyncConfig):
                     'chime': st_chime,
                     'exit1': st_exit1,
                     'exit2': st_exit2,
+                    'trouble': bool(vbank[CNAreaBank.SENSOR_TROUBLE]),
+                    'tamper': bool(vbank[CNAreaBank.SENSOR_TAMPER]),
+                    'low_battery': bool(vbank[CNAreaBank.SENSOR_BATTERY]),
+                    'supervision': bool(vbank[CNAreaBank.SENSOR_SUPERVISION]),
                 },
                 'status': status,
                 'sequence': sequence,
@@ -3364,6 +3388,10 @@ class UltraSync(UltraSyncConfig):
                     'chime': bool(st & UC331AreaState.CHIME),
                     'exit1': bool(st & UC331AreaState.EXIT_1),
                     'exit2': bool(st & UC331AreaState.EXIT_2),
+                    'trouble': bool(st & UC331AreaState.ZONE_TROUBLE),
+                    'tamper': bool(st & UC331AreaState.ZONE_TAMPER),
+                    'low_battery': bool(st & UC331AreaState.ZONE_LOW_BATT),
+                    'supervision': bool(st & UC331AreaState.ZONE_LOST),
                 },
                 'status': status,
             })

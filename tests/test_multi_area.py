@@ -276,6 +276,82 @@ def test_comnav_system_faults(mock_post, faults, stat, priority):
     assert uobj.areas[0]['priority'] == priority
 
 
+@pytest.mark.parametrize('faults, expected', (
+    (b'No System Faults', []),
+    (b'No System Faults\r\n', []),
+    (b'', []),
+    (b'System Low Battery\r\nBattery Test Fail\r\n',
+     ['System Low Battery', 'Battery Test Fail']),
+))
+@mock.patch('requests.Session.post')
+def test_comnav_details_system_faults(mock_post, faults, expected):
+    """The system faults are listed once the panel has reported them."""
+    uobj = _comnav(mock_post)
+    assert uobj.system_faults is None
+
+    mock_post.side_effect = (
+        _resp(COMNAV_AREA_SEQ),
+        _comnav_status(b'No System Faults', faults))
+    assert uobj.details(max_age_sec=0)['system_faults'] == expected
+
+
+@mock.patch('requests.Session.post')
+def test_comnav_sensor_faults(mock_post):
+    """A sensor problem is flagged on its own area, even while armed."""
+    uobj = _comnav(mock_post)
+    names = ('trouble', 'tamper', 'low_battery', 'supervision')
+
+    for stat, name in enumerate(names, start=11):
+        # Only Area 1 is armed and has the sensor problem
+        bank_state = [0] * 17
+        bank_state[0] = 1
+        bank_state[stat] = 1
+        uobj._store_area_bank_state(0, bank_state)
+        assert uobj.process_areas() is True
+        assert uobj.areas[0]['status'] == 'Armed Away'
+        assert [n for n in names if uobj.areas[0]['states'][n]] == [name]
+        assert not any(uobj.areas[1]['states'][n] for n in names)
+
+
+@pytest.mark.parametrize('vendor_dir,first_name', (
+    ('zerowire/general', ''),
+    ('xgen/general', 'Area 1'),
+    ('xgen8/nxg8zbo', 'Area%201'),
+))
+def test_hex_sensor_faults(vendor_dir, first_name):
+    """ZeroWire and xGen panels flag a sensor problem on its own area."""
+    uobj, _ = _two_area_login(vendor_dir, first_name)
+    names = ('trouble', 'tamper', 'low_battery', 'supervision')
+
+    for bank, name in enumerate(names, start=33):
+        # Only Area 2 has the problem
+        bank_state = ['00'] * 40
+        bank_state[bank] = '02'
+        uobj._store_area_bank_state(0, ''.join(bank_state))
+        assert uobj.process_areas() is True
+        assert [n for n in names if uobj.areas[1]['states'][n]] == [name]
+        assert not any(uobj.areas[0]['states'][n] for n in names)
+
+
+@pytest.mark.parametrize('bit, name', (
+    (128, 'trouble'),
+    (512, 'tamper'),
+    (1024, 'low_battery'),
+    (2048, 'supervision'),
+))
+def test_uc331_sensor_faults(bit, name):
+    """NX-596 panels flag a sensor problem and have no system faults."""
+    uobj = UltraSync()
+    uobj.vendor = 'uc331'
+    uobj.areas = {0: {'bank': 0, 'name': 'Area 1', 'bank_state': bit}}
+    assert uobj.process_areas() is True
+
+    names = ('trouble', 'tamper', 'low_battery', 'supervision')
+    states = uobj.areas[0]['states']
+    assert [n for n in names if states[n]] == [name]
+    assert uobj.system_faults is None
+
+
 def _two_area_login(vendor_dir, first_name):
     """Return a logged in single-area capture with Area 2 added, both ready."""
     var_dir = join(dirname(__file__), 'var', *vendor_dir.split('/'))
